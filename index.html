@@ -27,8 +27,10 @@ nav{display:flex;gap:4px}nav button{flex:1;padding:8px 2px;font-size:13px}nav bu
 summary{font-size:15px;font-weight:700;cursor:pointer;padding:4px 0}details[open]>summary{margin-bottom:8px}
 label.col{display:block;white-space:nowrap}label.col input{display:block;width:100%;min-width:0;margin-top:6px}
 .tk{margin:10px 0 4px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px;color:var(--sub)}.day+.tk{border-top:0;margin-top:4px;padding-top:0}
-#blist .h{gap:2px}#blist .h input{width:16px;height:16px;margin-right:3px}#blist .h .b{width:26px;height:26px;font-size:12px;flex:none}
-#blist .tag{white-space:nowrap;font-size:11px;margin-left:2px}
+#blist .h{gap:2px;justify-content:space-between}#blist .h input{width:16px;height:16px;margin-right:3px}
+#blist .h .b{--s:clamp(26px,calc((100vw - 220px)/6),34px);width:var(--s);height:var(--s);font-size:clamp(12px,3.4vw,14px);flex:none}
+#blist .tag{white-space:nowrap;font-size:clamp(11px,3vw,13px);text-align:right;margin-left:2px}
+@media(max-width:345px){#blist .h .b{--s:22px;font-size:11px}#blist .tag{font-size:10px;white-space:normal}}
 </style><link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
