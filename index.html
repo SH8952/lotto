@@ -24,6 +24,11 @@ nav{display:flex;gap:4px}nav button{flex:1;padding:8px 2px;font-size:13px}nav bu
 .rg{grid-template-columns:64px 1fr 32px}.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}.kv b{text-align:right}
 .danger{color:#d92d20;border-color:#d92d20}
 #qvideo{width:100%;max-height:60vh;border-radius:8px;background:#000;margin:8px 0}
+summary{font-size:15px;font-weight:700;cursor:pointer;padding:4px 0}details[open]>summary{margin-bottom:8px}
+label.col{display:block;white-space:nowrap}label.col input{display:block;width:100%;min-width:0;margin-top:6px}
+.tk{margin:10px 0 4px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px;color:var(--sub)}.day+.tk{border-top:0;margin-top:4px;padding-top:0}
+#blist .h{gap:2px}#blist .h input{width:16px;height:16px;margin-right:3px}#blist .h .b{width:26px;height:26px;font-size:12px;flex:none}
+#blist .tag{white-space:nowrap;font-size:11px;margin-left:2px}
 </style><link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -60,11 +65,11 @@ nav{display:flex;gap:4px}nav button{flex:1;padding:8px 2px;font-size:13px}nav bu
 <label class="all"><span>전체 선택</span><input type="checkbox" id="selall"></label><div id="hlist"></div></div></section>
 
 <section id="buy" hidden><div class="card"><h2>결과 요약</h2><div id="bsum"></div></div>
+<details class="card" id="bform"><summary>구매 번호 입력</summary><label>구매 방식<select id="bsrc"><option value="auto">자동 구매</option><option value="gen">생성번호 수동 구매</option></select></label>
+<label>회차<input type="number" id="bround"></label><textarea id="btext" rows="5" placeholder="한 줄에 한 게임씩 6개 번호&#10;3 11 19 24 30 42"></textarea><button class="go" id="badd">입력한 번호 저장</button><div class="sub" id="bmsg"></div></details>
 <div class="card"><h2>용지 QR로 저장</h2><button class="go" id="qcam">카메라로 QR 스캔</button>
 <div id="qbox" hidden><video id="qvideo" playsinline muted></video><button id="qstop">스캔 닫기</button></div>
-<label>사진에서 읽기<input type="file" id="qfile" accept="image/*"></label><div class="sub" id="qmsg" aria-live="polite">QR은 이 기기 안에서만 읽으며 어디로도 보내지 않습니다.</div></div>
-<div class="card"><h2>구매 번호 입력</h2><label>구매 방식<select id="bsrc"><option value="auto">자동 구매</option><option value="gen">생성번호 수동 구매</option></select></label>
-<label>회차<input type="number" id="bround"></label><textarea id="btext" rows="5" placeholder="한 줄에 한 게임씩 6개 번호&#10;3 11 19 24 30 42"></textarea><button class="go" id="badd">입력한 번호 저장</button><div class="sub" id="bmsg"></div></div>
+<label class="col">사진에서 읽기<input type="file" id="qfile" accept="image/*"></label><div class="sub" id="qmsg" aria-live="polite">QR은 이 기기 안에서만 읽으며 어디로도 보내지 않습니다.</div></div>
 <div class="card"><div class="two"><button id="bdel" disabled>선택 삭제</button></div><div id="blist"></div></div></section>
 
 <section id="stat" hidden><div class="card"><label>집계 범위<select id="range"><option value="0">전체</option><option value="10">최근 10회</option><option value="50">최근 50회</option><option value="100">최근 100회</option></select></label>
@@ -10257,10 +10262,17 @@ function summary(){$('bsum').innerHTML=Object.entries(SRC).filter(([s])=>s==='ge
 avg=done.length?(done.reduce((t,x)=>t+x.m,0)/done.length).toFixed(2):'-';
 return `<p><b>${name}</b><br>${l.length}게임 · ${(l.length*1000).toLocaleString()}원 구매<br>추첨 완료 ${done.length}게임 중 당첨 ${hit.length}게임, 평균 ${avg}개 일치<br>4·5등 당첨금 ${money.toLocaleString()}원${big?` · 1~3등 ${big}게임은 별도 확인`:''}</p>`}).join('')+'<div class="sub">방식별 차이는 우연이며, 다음 추첨 확률과는 관계없습니다.</div>'}
 function syncBuy(){const n=document.querySelectorAll('#blist input:checked').length;$('bdel').disabled=!n;$('bdel').textContent=n?`선택 삭제 (${n})`:'선택 삭제'}
-function renderBuy(){readBuy();summary();let last=0;const list=buys.slice().sort((a,b)=>b.r-a.r);
-$('blist').innerHTML=list.length?list.map(r=>{const x=rank(r),head=r.r!==last?`<div class="day sub"><b>${r.r}회</b> ${x?`당첨 ${x.w.join(', ')}${x.bn?' + '+x.bn:''}`:'추첨 전 (또는 업데이트 전)'}</div>`:'';last=r.r;
-const res=!x?'대기':x.k?`<span class="win">${x.k}등</span>`:`${x.m}개`;
-return head+`<label class="h"><input type="checkbox" value="${r.id.replace(/[^0-9a-z-]/g,'')}">${r.n.map(n=>x&&!x.w.includes(n)&&!(x.k===2&&n===x.bn)?ball(n).replace('class="b"','class="b dim"'):ball(n)).join('')}<span class="tag">${TAG[r.s]}<br>${res}</span></label>`}).join(''):'<div class="sub">구매 내역이 없습니다.</div>';syncBuy()}
+// 용지(스캔 1회)·직접 입력 1회 단위로 묶습니다
+const ticketOf=r=>r.q?'q'+r.q.split('-')[0]:/^m\d+-\d+$/.test(r.id)?r.id.split('-')[0]:'h';
+const gameNo=r=>+((r.q||r.id).split('-')[1]||0);
+function renderBuy(){readBuy();summary();const rounds=new Map();
+buys.forEach(r=>{if(!rounds.has(r.r))rounds.set(r.r,new Map());const g=rounds.get(r.r),k=ticketOf(r);g.has(k)?g.get(k).push(r):g.set(k,[r])});
+const row=r=>{const x=rank(r),res=!x?'추첨 대기':`맞은 번호 ${x.m}개`;
+return `<label class="h"><input type="checkbox" value="${r.id.replace(/[^0-9a-z-]/g,'')}">${r.n.map(n=>x&&!x.w.includes(n)&&!(x.k===2&&n===x.bn)?ball(n).replace('class="b"','class="b dim"'):ball(n)).join('')}<span class="tag">${TAG[r.s]} - ${res}${x&&x.k?`<br><span class="win">${x.k}등</span>`:''}</span></label>`};
+$('blist').innerHTML=buys.length?[...rounds].sort((a,b)=>b[0]-a[0]).map(([rd,groups])=>{const x=rank({r:rd,n:[]});let no=0;
+return `<div class="day sub"><b>${rd}회</b> ${x?`당첨 ${x.w.join(', ')}${x.bn?' + '+x.bn:''}`:'추첨 전 (또는 업데이트 전)'}</div>`+[...groups].map(([k,l])=>{
+l.sort((a,b)=>gameNo(a)-gameNo(b));const name=k[0]==='q'?`용지 ${++no}`:k==='h'?'저장 기록에서 추가':'직접 입력';
+return `<div class="tk">${name} · ${l.length}게임</div>`+l.map(row).join('')}).join('')}).join(''):'<div class="sub">구매 내역이 없습니다.</div>';syncBuy()}
 $('blist').onchange=syncBuy;
 $('bdel').onclick=()=>{const del=new Set([...document.querySelectorAll('#blist input:checked')].map(x=>x.value));readBuy();buys=buys.filter(r=>!del.has(r.id));const ok=writeBuy();renderBuy();$('bmsg').textContent=ok?'삭제했습니다.':NOSAVE};
 $('badd').onclick=()=>{const rd=+$('bround').value,lines=$('btext').value.split('\n').filter(l=>l.trim()).map(nums);
