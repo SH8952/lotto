@@ -39,6 +39,7 @@ label.col{display:block;white-space:nowrap}label.col input{display:block;width:1
 </head><body><main>
 <h1>나만의 로또 번호 생성기</h1><div class="sub" id="info"></div>
 <div class="card sub">과거 기록은 다음 추첨에 영향을 주지 않습니다. 어떤 조합이든 1등 확률은 1/8,145,060입니다. 번호를 고르는 참고용으로만 사용해 주세요.</div>
+<div class="card" id="scard" hidden><div class="sub" id="smsg" aria-live="polite"></div><div class="two"><button id="snow">지금 동기화</button><button id="soff">동기화 해제</button></div></div>
 <nav><button data-t="gen" class="on">번호 생성</button><button data-t="hist">저장 기록</button><button data-t="buy">구매 내역</button><button data-t="stat">통계</button><button data-t="wins">당첨 확인</button></nav>
 
 <section id="gen"><div class="card">
@@ -10226,7 +10227,7 @@ record(games)}
 const HKEY='lotto-hist-v1',MAX=500;let hist=[];
 const okRec=r=>r&&typeof r.id==='string'&&typeof r.t==='number'&&Array.isArray(r.n)&&valid(r.n);
 function readHist(){try{const v=JSON.parse(localStorage.getItem(HKEY)||'[]');if(Array.isArray(v))hist=v.filter(okRec)}catch(e){}}
-function writeHist(){try{localStorage.setItem(HKEY,JSON.stringify(hist));return true}catch(e){return false}}
+function writeHist(){try{track(HKEY,hist,'h:');localStorage.setItem(HKEY,JSON.stringify(hist));return true}catch(e){return false}}
 const NAMES={bal:'균형형',con:'연속형',free:'자유형',custom:'직접 설정'};
 function record(list){readHist();const t=Date.now(),p=document.querySelector('.pre .on')?.dataset.p||'custom';hist=list.map(n=>({id:t+'-'+Math.floor(rand()*1e9),t,n,p})).concat(hist).slice(0,MAX);
 const ok=writeHist();$('saved').textContent=ok?'저장 기록에 자동 저장했습니다.':'저장하지 못했습니다. 창을 닫으면 기록이 사라집니다.'}
@@ -10256,7 +10257,7 @@ const SRC={gen:'생성번호 수동',auto:'자동',man:'직접 수동',semi:'반
 const roundAt=t=>Math.max(1,1+Math.ceil((t-Date.parse('2002-12-07T20:00:00+09:00'))/6048e5));
 const okBuy=r=>r&&typeof r.id==='string'&&Number.isInteger(r.r)&&r.r>0&&Object.hasOwn(SRC,r.s)&&Array.isArray(r.n)&&valid(r.n);
 function readBuy(){try{const v=JSON.parse(localStorage.getItem(BKEY)||'[]');if(Array.isArray(v))buys=v.filter(okBuy)}catch(e){}}
-function writeBuy(){try{localStorage.setItem(BKEY,JSON.stringify(buys));return true}catch(e){return false}}
+function writeBuy(){try{track(BKEY,buys,'b:');localStorage.setItem(BKEY,JSON.stringify(buys));return true}catch(e){return false}}
 const NOSAVE='저장하지 못했습니다. 창을 닫으면 사라집니다.';
 function rank(r){if(r.r>D.length)return null;const w=D[r.r-1],m=r.n.filter(n=>w.includes(n)).length,bn=B[r.r-1];
 const k=m===6?1:m===5&&bn&&r.n.includes(bn)?2:m===5?3:m===4?4:m===3?5:0;return{w,m,k,bn}}
@@ -10308,7 +10309,7 @@ if(buys.some(r=>r.q===tag)){dup++;return}
 const old=buys.find(r=>!r.q&&r.r===q.r&&r.n.join()===key&&!used.has(r.id));
 const rec=g.c==='q'?null:hist.find(h=>h.n.join()===key&&!buys.some(b=>b.id===h.id));
 const s=g.c==='q'?'auto':g.c==='m'?(rec||old&&old.s==='gen'?'gen':'man'):'semi';
-if(old){old.q=tag;old.s=s;used.add(old.id);dup++;return}
+if(old){old.q=tag;old.s=s;old.u=Date.now();used.add(old.id);dup++;return}
 buys.push({id:s==='gen'?rec.id:'q'+t+'-'+i,r:q.r,s,n:g.n,q:tag});added++;count[s]=(count[s]||0)+1});
 if(!writeBuy())return NOSAVE;renderBuy();
 const detail=Object.entries(count).map(([s,c])=>SRC[s]+' '+c).join(', ');
@@ -10332,6 +10333,44 @@ try{img.src=url;await img.decode();let t=null;for(const max of[1600,1000,2400,60
 $('qmsg').textContent=t?saveQR(t):'QR을 찾지 못했습니다. QR 부분을 가까이에서 밝게 다시 찍어 주세요.'}
 catch(err){$('qmsg').textContent='사진을 열 수 없습니다.'}
 URL.revokeObjectURL(url);e.target.value=''};
+// 관리자 기기 동기화: #key= 주소로 한 번 접속한 기기만 동작합니다
+const SYNC_URL='https://lotto-sync.skysmoga.workers.dev',SKEY='lotto-sync-v1',DKEY='lotto-del-v1';
+// 기기와 서버가 함께 쓰는 병합 규칙: 합치고, 삭제 표시보다 오래된 기록은 뺍니다
+function mergeState(a,b){const del={};
+for(const s of[a,b])for(const[k,v]of Object.entries(s&&s.del||{}))if(Number.isFinite(v))del[k]=Math.max(del[k]||0,v);
+const pick=(x,y,p)=>{const m=new Map();for(const r of[...(x||[]),...(y||[])]){if(!r||typeof r.id!=='string')continue;const o=m.get(r.id);if(!o||(r.u||0)>=(o.u||0))m.set(r.id,r)}
+return[...m.values()].filter(r=>{const t=Math.max(del[p+r.id]||0,r.q?del['q:'+r.q]||0:0);return!t||(r.u||0)>t})};
+const hist=pick(a&&a.hist,b&&b.hist,'h:').sort((x,y)=>y.t-x.t||(x.id<y.id?-1:1)).slice(0,500);
+const seen=new Set(),buy=pick(a&&a.buy,b&&b.buy,'b:').sort((x,y)=>x.id<y.id?-1:1).filter(r=>!r.q||!seen.has(r.q)&&!!seen.add(r.q));
+const ks=Object.keys(del).sort();return{hist,buy,del:Object.fromEntries(ks.map(k=>[k,del[k]]))}}
+
+const jget=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let cfg=jget(SKEY,null),timer=0,busy=false,again=false;
+function track(k,list,p){if(!cfg)return;const prev=jget(k,[]),now=Date.now(),had=new Set(prev.map(r=>r.id)),have=new Set(list.map(r=>r.id)),del=jget(DKEY,{});
+for(const r of prev)if(!have.has(r.id)){del[p+r.id]=now;if(r.q)del['q:'+r.q]=now}
+for(const r of list)if(!had.has(r.id))r.u=now;
+localStorage.setItem(DKEY,JSON.stringify(del));later(1500)}
+const local=()=>({hist:jget(HKEY,[]),buy:jget(BKEY,[]),del:jget(DKEY,{})});
+function later(ms){clearTimeout(timer);if(cfg)timer=setTimeout(syncNow,ms)}
+function showSync(t){$('scard').hidden=!cfg;if(cfg)$('smsg').textContent=t||(cfg.last?'동기화 완료 · '+new Date(cfg.last).toLocaleString('ko-KR'):'아직 동기화 전입니다.')}
+async function syncNow(){if(!cfg)return;if(busy){again=true;return}busy=true;showSync('동기화 중입니다.');const key=cfg.key;
+try{const res=await fetch(SYNC_URL+'/sync',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(local())});
+if(res.status===401){showSync('관리자 코드가 맞지 않습니다. 동기화 해제 후 다시 연결해 주세요.')}
+else if(!res.ok)throw new Error(res.status);
+else{const server=await res.json();if(cfg&&cfg.key===key){const before=JSON.stringify(local()),m=mergeState(local(),server);
+localStorage.setItem(HKEY,JSON.stringify(m.hist));localStorage.setItem(BKEY,JSON.stringify(m.buy));localStorage.setItem(DKEY,JSON.stringify(m.del));
+cfg.last=Date.now();localStorage.setItem(SKEY,JSON.stringify(cfg));showSync();
+if(JSON.stringify(local())!==before){if(!$('hist').hidden)renderHist();if(!$('buy').hidden)renderBuy()}}}}
+catch(e){showSync('동기화하지 못했습니다. 기록은 이 기기에 남아 있으며, 연결되면 다시 시도합니다.')}
+busy=false;if(again){again=false;later(1000)}}
+function takeKey(){const m=/^#key=([A-Za-z0-9_-]{32,})$/.exec(location.hash);if(!m)return;
+try{cfg={key:m[1],last:0};localStorage.setItem(SKEY,JSON.stringify(cfg))}catch(e){cfg=null}
+history.replaceState(null,'',location.pathname+location.search);showSync();later(0)}
+$('snow').onclick=syncNow;
+$('soff').onclick=()=>{cfg=null;clearTimeout(timer);localStorage.removeItem(SKEY);localStorage.removeItem(DKEY);showSync()};
+addEventListener('hashchange',takeKey);addEventListener('online',()=>later(0));
+takeKey();showSync();later(200);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)later(0)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)stopScan()});
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.t!=='buy')stopScan();document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));['gen','hist','buy','stat','wins'].forEach(i=>$(i).hidden=i!==b.dataset.t);if(b.dataset.t==='stat')render();if(b.dataset.t==='wins')renderWin();if(b.dataset.t==='hist')renderHist();if(b.dataset.t==='buy'){$('bround').value=roundAt(Date.now());renderBuy()}});
 $('go').onclick=generate;$('range').onchange=$('sort').onchange=render;
